@@ -19,19 +19,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 添加 Visual Studio 的 MSBuild 到 PATH（处理 net472、WPF 和 COMReference 必须用它）
       - name: Setup MSBuild.exe
         uses: microsoft/setup-msbuild@v2
 
-      # 第一步：还原 NuGet 包（需单独一步，确保生成 ILRepack 等 .nuget.g.props）
+      # 移除未使用的 VBIDE COM 引用（GitHub runner 未安装 Office 会报 TYPE_E_LIBNOTREGISTERED）
+      - name: Remove unused VBIDE COMReference
+        shell: pwsh
+        run: |
+          $p = "$env:Project_Path"
+          $c = Get-Content $p -Raw
+          $c = [regex]::Replace($c, '(?s)\s*<COMReference Include="VBIDE">.*?</COMReference>', '')
+          Set-Content $p $c -NoNewline
+
       - name: Restore NuGet packages
         run: msbuild $env:Project_Path /t:Restore /p:Configuration=$env:Configuration /p:Platform=AnyCPU
 
-      # 第二步：编译主项目并自动执行 ILRepack 打包 exe
       - name: Build EXE
         run: msbuild $env:Project_Path /t:Build /p:Configuration=$env:Configuration /p:Platform=AnyCPU
 
-      # 上传构建产物（包含 InkCanvasForClass.exe 及所需原生/外部 DLL）
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
