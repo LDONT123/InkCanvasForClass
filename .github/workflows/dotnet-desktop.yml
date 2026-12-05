@@ -27,24 +27,52 @@ jobs:
         run: |
           $p = "$env:Project_Path"
           $c = Get-Content $p -Raw
-          $c = [regex]::Replace($c, '(?s)\s*<COMReference Include="VBIDE">.*?</COMReference>', '')
+          $c = [regex]::Replace(
+            $c,
+            '(?s)\s*<COMReference Include="VBIDE">.*?</COMReference>',
+            ''
+          )
           Set-Content $p $c -NoNewline
 
       - name: Restore NuGet packages
-        run: msbuild $env:Project_Path /t:Restore /p:Configuration=$env:Configuration /p:Platform=AnyCPU
+        run: >
+          msbuild $env:Project_Path
+          /t:Restore
+          /p:Configuration=$env:Configuration
+          /p:Platform=AnyCPU
 
-      # 将 NuGet 中的 Office.dll 放到输出目录，供 ILRepack 解析 Microsoft.Office.Interop.PowerPoint.dll 的依赖
-      - name: Copy Office.dll for ILRepack
+      - name: Prepare Office.dll for ILRepack
         shell: pwsh
         run: |
-          $nugetRoot = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE ".nuget\packages" }
-          $officeDll = Join-Path $nugetRoot "microsoftofficecore\15.0.0\lib\net35\Office.dll"
+          $nugetRoot = if ($env:NUGET_PACKAGES) {
+            $env:NUGET_PACKAGES
+          } else {
+            Join-Path $env:USERPROFILE ".nuget\packages"
+          }
+
+          $officeDll = Get-ChildItem `
+            -Path (Join-Path $nugetRoot "microsoftofficecore") `
+            -Filter "Office.dll" `
+            -Recurse `
+            -File `
+            -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+
+          if (-not $officeDll) {
+            throw "Office.dll was not found in the MicrosoftOfficeCore NuGet package"
+          }
+
           $outDir = "InkCanvasForClass\bin\$env:Configuration\net472"
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-          Copy-Item $officeDll -Destination $outDir -Force
+          Copy-Item $officeDll.FullName -Destination $outDir -Force
+          Write-Host "Copied Office.dll from $($officeDll.FullName)"
 
       - name: Build EXE
-        run: msbuild $env:Project_Path /t:Build /p:Configuration=$env:Configuration /p:Platform=AnyCPU
+        run: >
+          msbuild $env:Project_Path
+          /t:Build
+          /p:Configuration=$env:Configuration
+          /p:Platform=AnyCPU
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
