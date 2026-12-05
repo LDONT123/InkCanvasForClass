@@ -22,7 +22,6 @@ jobs:
       - name: Setup MSBuild.exe
         uses: microsoft/setup-msbuild@v2
 
-      # 移除未使用的 VBIDE COM 引用（GitHub runner 未安装 Office 会报 TYPE_E_LIBNOTREGISTERED）
       - name: Remove unused VBIDE COMReference
         shell: pwsh
         run: |
@@ -33,6 +32,16 @@ jobs:
 
       - name: Restore NuGet packages
         run: msbuild $env:Project_Path /t:Restore /p:Configuration=$env:Configuration /p:Platform=AnyCPU
+
+      # 将 NuGet 中的 Office.dll 放到输出目录，供 ILRepack 解析 Microsoft.Office.Interop.PowerPoint.dll 的依赖
+      - name: Copy Office.dll for ILRepack
+        shell: pwsh
+        run: |
+          $nugetRoot = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE ".nuget\packages" }
+          $officeDll = Join-Path $nugetRoot "microsoftofficecore\15.0.0\lib\net35\Office.dll"
+          $outDir = "InkCanvasForClass\bin\$env:Configuration\net472"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          Copy-Item $officeDll -Destination $outDir -Force
 
       - name: Build EXE
         run: msbuild $env:Project_Path /t:Build /p:Configuration=$env:Configuration /p:Platform=AnyCPU
